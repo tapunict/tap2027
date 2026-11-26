@@ -34,7 +34,8 @@ def main():
         spark.readStream.format("kafka")
         .option("kafka.bootstrap.servers", "broker1:9092,broker2:9092")
         .option("subscribe", "pizza_orders")
-        .option("startingOffsets", "earliest")
+      #  .option("startingOffsets", "earliest")
+        .option("failOnDataLoss", "false")
         .load()
     )
 

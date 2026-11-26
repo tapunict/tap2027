@@ -1,0 +1,77 @@
+# TAP 2026/2027 - Local inference lab
+#   docker compose up -d ollama llamacpp            # CPU servers (default)
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d ollama llamacpp   # same, on an NVIDIA GPU
+#   docker compose exec ollama ollama pull qwen2.5:0.5b
+#   docker compose run --rm spark                   # Spark enrichment job (client)
+#   docker compose --profile gpu up -d vllm         # only on a machine with an NVIDIA GPU
+
+services:
+
+  llamacpp:
+    image: ghcr.io/ggml-org/llama.cpp:server-b12429   # CPU build; GPU build in docker-compose.gpu.yml
+    container_name: llamacpp
+    ports: ["8080:8080"]
+    volumes:
+      - hf-cache:/root/.cache/huggingface
+    command: >
+      -hf Qwen/Qwen2.5-0.5B-Instruct-GGUF:Q4_K_M
+      --alias qwen-0.5b
+      --host 0.0.0.0 --port 8080
+      -c 8192 --parallel 4 -t 4
+      --jinja --metrics
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 10s
+      retries: 30
+
+  ollama:
+    image: ollama/ollama:0.40.16
+    container_name: ollama
+    ports: ["11434:11434"]
+    volumes:
+      - ollama:/root/.ollama
+      - ./:/work                      # Modelfile
+    environment:
+      OLLAMA_NUM_PARALLEL: 4
+      OLLAMA_MAX_LOADED_MODELS: 2
+      OLLAMA_KEEP_ALIVE: 30m
+      OLLAMA_CONTEXT_LENGTH: 8192
+
+  vllm:
+    image: vllm/vllm-openai:v0.29.0
+    container_name: vllm
+    profiles: ["gpu"]
+    ports: ["8000:8000"]
+    ipc: host
+    volumes:
+      - hf-cache:/root/.cache/huggingface
+    command: >
+      --model Qwen/Qwen2.5-1.5B-Instruct
+      --max-model-len 8192
+      --gpu-memory-utilization 0.85
+      --max-num-seqs 64
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  spark:
+    build: .
+    image: tap:spark-llm-client
+    profiles: ["job"]
+    depends_on: [ollama]
+    volumes:
+      - ./:/opt/spark/work-dir
+      - ../spark/dataset:/data
+    environment:
+      LLM_BASE_URL: http://ollama:11434/v1      # llama.cpp: http://llamacpp:8080/v1  vLLM: http://vllm:8000/v1
+      LLM_MODEL: qwen2.5:0.5b                   # llama.cpp: qwen-0.5b                vLLM: Qwen/Qwen2.5-1.5B-Instruct
+      LLM_THREADS: 4
+    command: /opt/spark/bin/spark-submit --master local[2] spark_enrich.py
+
+volumes:
+  hf-cache:
+  ollama:

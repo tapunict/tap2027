@@ -4,7 +4,7 @@ Download the model first (≈400 MB):
   mkdir -p models && curl -L -o models/qwen2.5-0.5b-instruct-q4_k_m.gguf \
     https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf
 
-docker run --rm -it -v sparknlp-ivy-cache:/root/.ivy2 -v ./src:/usr/src/app -v ./models:/models \
+docker run --rm -it -v sparknlp-ivy-cache:/root/.ivy2.5.2 -v ./src:/usr/src/app -v ./models:/models \
   tap:sparknlp gguf.py
 
 This is the "bridge" demo: it works, but every executor loads the whole model.

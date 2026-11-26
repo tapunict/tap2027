@@ -1,0 +1,26 @@
+# NVIDIA GPU override: same services, GPU build of llama.cpp + GPU access for llama.cpp and Ollama
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d ollama llamacpp
+# Needs the NVIDIA driver + NVIDIA Container Toolkit (Docker Desktop on Windows/WSL2: already included).
+# Check: docker compose logs llamacpp | grep -i cuda     docker compose exec ollama ollama ps  (PROCESSOR = 100% GPU)
+
+services:
+
+  llamacpp:
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda-b12429   # CUDA build (server-vulkan-b12429 for AMD/Intel)
+    command: >
+      -hf Qwen/Qwen2.5-0.5B-Instruct-GGUF:Q4_K_M
+      --alias qwen-0.5b
+      --host 0.0.0.0 --port 8080
+      -c 8192 --parallel 4
+      -ngl all
+      --jinja --metrics
+    deploy: &gpu
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  ollama:
+    deploy: *gpu        # the ollama image already contains CUDA: it only needs to see the GPU

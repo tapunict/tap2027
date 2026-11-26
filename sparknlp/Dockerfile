@@ -8,6 +8,8 @@ RUN apt-get update && \
 
 ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 ENV PATH=$JAVA_HOME/bin:$PATH
+# Hide TensorFlow C++ info/warnings (e.g. GPU->CPU colocation notes of pretrained TF models)
+ENV TF_CPP_MIN_LOG_LEVEL=2
 
 # See https://sparknlp.org/docs/en/install#python
 # spark-nlp 7.0.x: pyspark 4.0.1 and later *validated* Spark 4 versions use spark-nlp_2.13

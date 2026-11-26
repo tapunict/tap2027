@@ -12,17 +12,25 @@ os.environ['IVY_LOG_LEVEL'] = 'error'
 # start() functions has 3 parameters: gpu, apple_silicon, and memory
 # sparknlp.start(gpu=True) will start the session with GPU support
 # sparknlp.start(apple_silicon=True) will start the session with macOS M1 & M2 support
-# sparknlp.start(memory="16G") to change the default driver memory in SparkSession
+# sparknlp.start(memory="16G") to change the dfault driver memory in SparkSession
 print("Starting Spark session...")
-spark = sparknlp.start(memory="8G")   # add gpu=True on a CUDA machine
+spark = sparknlp.start(memory="8G",gpu=True)  # add gpu=True on a CUDA machine
 
 # Set Spark log level to ERROR to reduce verbosity
 spark.sparkContext.setLogLevel("ERROR")
 print("Spark session started successfully!", "Spark NLP", sparknlp.version(), "- Spark", spark.version)
 
-# Download a pre-trained pipeline (using a lighter pipeline)
-print("\nDownloading pre-trained pipeline...")
-pipeline = PretrainedPipeline('recognize_entities_dl', lang='en')
+# Load the pre-trained pipeline: from the local cache if already downloaded, otherwise from the Models Hub.
+# PretrainedPipeline(...) contacts the Hub at every run (~40 MB catalogue) even when the model is cached;
+# from_disk() reads the cached folder directly: no network, faster start-up.
+import glob
+cached = sorted(glob.glob(os.path.expanduser("~/cache_pretrained/recognize_entities_dl_en_*")))
+if cached:
+    print("\nLoading pre-trained pipeline from cache:", cached[-1])
+    pipeline = PretrainedPipeline.from_disk(cached[-1])
+else:
+    print("\nDownloading pre-trained pipeline...")
+    pipeline = PretrainedPipeline('recognize_entities_dl', lang='en')
 print("Pipeline loaded successfully!")
 
 # Your testing dataset
