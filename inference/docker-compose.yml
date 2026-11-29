@@ -45,6 +45,10 @@ services:
     ipc: host
     volumes:
       - hf-cache:/root/.cache/huggingface
+    environment:
+      # WSL2: vLLM disables pinned memory -> Model Runner V2 (default since 0.2x)
+      # fails with "UVA is not available". V1 runner works everywhere.
+      VLLM_USE_V2_MODEL_RUNNER: "0"
     command: >
       --model Qwen/Qwen2.5-1.5B-Instruct
       --max-model-len 8192
