@@ -1,4 +1,5 @@
 # TAP 2026/2027 - Local inference lab
+#   docker network inspect tap >/dev/null 2>&1 || docker network create tap   # once: ollama joins it
 #   docker compose up -d ollama llamacpp            # CPU servers (default)
 #   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d ollama llamacpp   # same, on an NVIDIA GPU
 #   docker compose exec ollama ollama pull qwen2.5:0.5b
@@ -32,10 +33,11 @@ services:
       - ollama:/root/.ollama
       - ./:/work                      # Modelfile
     environment:
-      OLLAMA_NUM_PARALLEL: 4
+      OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-4}      # each parallel slot gets its own context (KV cache)
       OLLAMA_MAX_LOADED_MODELS: 2
       OLLAMA_KEEP_ALIVE: 30m
-      OLLAMA_CONTEXT_LENGTH: 8192
+      OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-8192}   # agents need more: OLLAMA_CONTEXT_LENGTH=16384 docker compose up -d ollama
+    networks: [default, tap]          # tap: reachable as http://ollama:11434 from es01, Kibana, Spark...
 
   vllm:
     image: vllm/vllm-openai:v0.29.0
@@ -79,3 +81,7 @@ services:
 volumes:
   hf-cache:
   ollama:
+
+networks:
+  tap:
+    external: true                    # course network: docker network create tap (once)

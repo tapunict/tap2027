@@ -1,0 +1,25 @@
+# TAP 2026/2027 - Kibana 9.5.x for the classroom cluster (es01, security on, HTTP)
+# Run from the root of the repo:
+#   docker run --name kibana --net tap --rm -it -m 2GB -p 5601:5601 \
+#     -e KIBANA_SYSTEM_PASSWORD=tap-kibana \
+#     -v $(pwd)/kibana/kibana.yml:/usr/share/kibana/config/kibana.yml \
+#     docker.elastic.co/kibana/kibana:9.5.7
+server.name: kibana
+server.host: "0.0.0.0"
+
+# Kibana talks to Elasticsearch as the built-in kibana_system user
+# (the elastic superuser is not allowed here).
+elasticsearch.hosts: ["http://es01:9200"]
+elasticsearch.username: "kibana_system"
+elasticsearch.password: "${KIBANA_SYSTEM_PASSWORD}"
+
+# Fixed keys (>= 32 chars) so sessions, saved connectors and reports survive
+# a restart. Classroom values only: generate new ones with
+# bin/kibana-encryption-keys generate for any real deployment.
+xpack.security.encryptionKey: "tap-2026-classroom-security-key-0001"
+xpack.encryptedSavedObjects.encryptionKey: "tap-2026-classroom-saved-objects-key-01"
+xpack.reporting.encryptionKey: "tap-2026-classroom-reporting-key-0001"
+
+# LLM connectors (Agent Builder): Kibana aborts a connector call after 60 s
+# by default and retries it. A local LLM on a laptop needs longer.
+xpack.actions.responseTimeout: 10m
