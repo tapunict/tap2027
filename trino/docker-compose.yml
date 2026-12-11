@@ -1,0 +1,89 @@
+# Lesson 23: Trino (distributed SQL) + Metabase (BI) over the pizza lakehouse.
+#
+# Start quickstart/pizza-lakehouse first: Trino joins its network to reach
+# the Iceberg REST catalog (iceberg-rest:8181) and RustFS (rustfs:9000).
+# Lab credentials only; ports are bound to 127.0.0.1.
+#
+#   docker compose up -d --wait                      # trino + postgres
+#   docker compose exec -it trino trino --catalog lake --schema pizza
+#   docker compose exec trino trino -f /sql/demo.sql # all demo queries
+#   docker compose --profile metabase up -d --wait   # + Metabase :3001
+#   python metabase_setup.py                         # view, questions, dashboard
+#   docker compose --profile metabase down [-v]      # -v deletes Metabase data
+
+name: tap-trino
+
+services:
+  trino:
+    image: trinodb/trino:484
+    environment:
+      S3_ACCESS_KEY: tapadmin
+      S3_SECRET_KEY: tapsecret123
+      PG_PASSWORD: trinopw
+    volumes:
+      - ./etc/config.properties:/etc/trino/config.properties:ro
+      - ./etc/jvm.config:/etc/trino/jvm.config:ro
+      - ./etc/catalog:/etc/trino/catalog:ro
+      - ./sql:/sql:ro
+    ports:
+      - "127.0.0.1:8180:8080"     # Web UI + REST API
+    mem_limit: 2g
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [default, lakehouse]
+    healthcheck:
+      # the image's script waits until /v1/info says "starting": false
+      test: ["CMD", "/usr/lib/trino/bin/health-check"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  # Second data source for federation: reference data
+  # (store and product names) in an ordinary OLTP database.
+  postgres:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_DB: pizzeria
+      POSTGRES_USER: trino
+      POSTGRES_PASSWORD: trinopw
+    volumes:
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "trino", "-d", "pizzeria"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # BI on top of Trino (profile "metabase").
+  metabase:
+    image: metabase/metabase:v0.65.7
+    profiles: ["metabase"]
+    environment:
+      JAVA_OPTS: "-Xmx1g"
+      MB_DB_FILE: /metabase-data/metabase.db
+      MB_CHECK_FOR_UPDATES: "false"
+      MB_ANON_TRACKING_ENABLED: "false"
+    volumes:
+      - metabase-data:/metabase-data
+    ports:
+      - "127.0.0.1:3001:3000"
+    mem_limit: 1536m
+    depends_on:
+      trino:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+networks:
+  lakehouse:
+    # network of the stack that runs iceberg-rest + rustfs
+    name: ${LAKEHOUSE_NETWORK:-pizza-lakehouse_default}
+    external: true
+
+volumes:
+  metabase-data:
